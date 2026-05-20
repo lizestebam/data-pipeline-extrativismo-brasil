@@ -1,0 +1,7 @@
+pandas
+duckdb
+requests
+pyarrow
+prefect
+python-dotenv
+beautifulsoup4
