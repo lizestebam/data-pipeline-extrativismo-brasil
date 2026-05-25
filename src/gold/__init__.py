@@ -1,0 +1,13 @@
+from gold.dim_municipio import silver_to_gold_dim_municipio
+from gold.dim_producao_florestal import silver_to_gold_dim_producao_florestal
+from gold.dim_substancia import silver_to_gold_dim_substancia
+from gold.dim_tempo import silver_to_gold_dim_tempo
+from gold.dim_uf import silver_to_gold_dim_uf
+from gold.dim_floresta_publica import silver_to_gold_dim_floresta_publica
+
+from gold.fato_mineracao import silver_to_gold_fato_mineracao
+from gold.fato_cfem import silver_to_gold_fato_cfem
+from gold.fato_agua_mineral import silver_to_gold_fato_agua_mineral
+from gold.fato_cultivos_florestais import silver_to_gold_fato_cultivos_florestais
+from gold.fato_concessoes import silver_to_gold_fato_concessoes
+from gold.fato_area_florestal import silver_to_gold_fato_area_florestal

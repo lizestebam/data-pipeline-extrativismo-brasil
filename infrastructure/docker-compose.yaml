@@ -1,0 +1,129 @@
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.10.2-python3.11
+  env_file:
+    - .env
+  environment:
+    &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__FERNET_KEY: ''
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__WEBSERVER__SECRET_KEY: 'dev_key'
+    AIRFLOW__CORE__PLUGINS_FOLDER: /opt/airflow/plugins
+    _PIP_ADDITIONAL_DEPENDENCIES: >
+      pandas
+      duckdb
+      pyarrow
+      requests
+      beautifulsoup4
+      lxml
+      boto3
+      s3fs
+      python-dotenv
+    PYTHONPATH: /opt/airflow
+  volumes:
+    - ../orchestration/dags:/opt/airflow/dags
+    - ../src:/opt/airflow/plugins
+    - ../logs:/opt/airflow/logs
+    - ../storage:/opt/airflow/storage
+  user: "${AIRFLOW_UID}:0"
+
+services:
+
+  postgres:
+    image: postgres:13
+    restart: always
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 5s
+      retries: 5
+      start_period: 5s
+
+  minio:
+    image: minio/minio
+    restart: always
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123
+    volumes:
+      - ../storage:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      retries: 5
+      start_period: 5s
+
+  airflow-init:
+    <<: *airflow-common
+    command: >
+      bash -c "airflow db upgrade && airflow users create --username airflow --firstname admin --lastname admin --role Admin --email admin@email.com --password airflow"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "airflow", "db", "check"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    restart: always
+    ports:
+      - "8080:8080"
+    depends_on:
+      airflow-init:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h postgres -U airflow"]
+      interval: 10s
+      retries: 5
+      start_period: 10s
+
+  jupyter:
+    image: jupyter/base-notebook:python-3.11.5
+    environment:
+      JUPYTER_TOKEN: "" 
+      JUPYTER_ENABLE_LAB: "yes"
+      PYTHONPATH: /home/jovyan/work/plugins
+    volumes:
+      - ../orchestration/dags:/home/jovyan/work/dags
+      - ../plugins:/home/jovyan/work/plugins
+      - ../logs:/home/jovyan/work/logs
+      - ../storage:/home/jovyan/work/storage
+    ports:
+      - "8888:8888"
+    command: start-notebook.sh --NotebookApp.token='' --NotebookApp.password=''
+    restart: always
+    depends_on:
+      airflow-init:
+        condition: service_healthy
+
+volumes:
+  postgres-db-volume:

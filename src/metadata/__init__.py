@@ -1,0 +1,1 @@
+from metadata.generate_metadata import generate_table_metadata
